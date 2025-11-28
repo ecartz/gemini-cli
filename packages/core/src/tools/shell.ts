@@ -15,6 +15,7 @@ import type {
   ToolInvocation,
   ToolResult,
   ToolCallConfirmationDetails,
+  ToolConfirmationPayload,
   ToolExecuteConfirmationDetails,
 } from './tools.js';
 import {
@@ -35,6 +36,7 @@ import { ShellExecutionService } from '../services/shellExecutionService.js';
 import { formatMemoryUsage } from '../utils/formatters.js';
 import type { AnsiOutput } from '../utils/terminalSerializer.js';
 import {
+  getCommandPrefixes,
   getCommandRoots,
   initializeShellParsers,
   isCommandAllowed,
@@ -107,22 +109,44 @@ export class ShellToolInvocation extends BaseToolInvocation<
       );
     }
 
+    // Check if the command is already allowed by the allowlist (including prefixes)
+    if (this.isInvocationAllowlisted(command)) {
+      return false;
+    }
+
     const commandsToConfirm = rootCommands.filter(
       (command) => !this.allowlist.has(command),
     );
 
-    if (commandsToConfirm.length === 0) {
-      return false; // already approved and allowlisted
-    }
+    // If we reached here, it means the command is NOT allowlisted by prefix,
+    // but we still need to check if the root command is allowlisted (legacy behavior).
+    // However, isInvocationAllowlisted now handles both, so if we are here,
+    // it means NEITHER the full command signature NOR the root command is allowed.
+    // We should prompt the user to confirm execution.
+
+    // The UI needs the command prefixes to display the list of confirmation options.
+    const commandPrefixes = getCommandPrefixes(command);
 
     const confirmationDetails: ToolExecuteConfirmationDetails = {
       type: 'exec',
       title: 'Confirm Shell Command',
       command: this.params.command,
       rootCommand: commandsToConfirm.join(', '),
-      onConfirm: async (outcome: ToolConfirmationOutcome) => {
+      commandPrefixes, // Pass prefixes to UI
+      onConfirm: async (
+        outcome: ToolConfirmationOutcome,
+        payload?: ToolConfirmationPayload,
+      ) => {
         if (outcome === ToolConfirmationOutcome.ProceedAlways) {
+          // Legacy behavior: allow root command
           commandsToConfirm.forEach((command) => this.allowlist.add(command));
+        } else if (
+          outcome === ToolConfirmationOutcome.ProceedAlwaysTool &&
+          payload?.newContent
+        ) {
+          // New behavior: allow specific prefix selected by user
+          // We reuse 'newContent' field from payload to pass the selected prefix string
+          this.allowlist.add(payload.newContent);
         }
       },
     };
@@ -334,7 +358,10 @@ export class ShellToolInvocation extends BaseToolInvocation<
   }
 
   private isInvocationAllowlisted(command: string): boolean {
-    const allowedTools = this.config.getAllowedTools() || [];
+    const allowedTools = [
+      ...this.allowlist,
+      ...(this.config.getAllowedTools() || []),
+    ];
     if (allowedTools.length === 0) {
       return false;
     }
@@ -380,7 +407,7 @@ export class ShellTool extends BaseDeclarativeTool<
 > {
   static readonly Name = SHELL_TOOL_NAME;
 
-  private allowlist: Set<string> = new Set();
+  private allowlist: Set<string>;
 
   constructor(
     private readonly config: Config,
@@ -418,6 +445,9 @@ export class ShellTool extends BaseDeclarativeTool<
       true, // output can be updated
       messageBus,
     );
+
+    // Initialize allowlist with preseeded commands from config
+    this.allowlist = new Set(config.getPreseededShellCommands());
   }
 
   protected override validateToolParamValues(

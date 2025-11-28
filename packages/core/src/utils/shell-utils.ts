@@ -799,13 +799,6 @@ export function isShellInvocationAllowlisted(
   const hasShellWildcard = allowedPatterns.some((pattern) =>
     SHELL_TOOL_NAMES.includes(pattern),
   );
-  const hasShellSpecificPattern = allowedPatterns.some((pattern) =>
-    SHELL_TOOL_NAMES.some((name) => pattern.startsWith(`${name}(`)),
-  );
-
-  if (!hasShellWildcard && !hasShellSpecificPattern) {
-    return false;
-  }
 
   if (hasShellWildcard) {
     return true;
@@ -825,27 +818,91 @@ export function isShellInvocationAllowlisted(
     return false;
   }
 
-  const command = commandValue.trim();
+  // Check if any command segment matches an allowed pattern
+  const commandSegments = splitCommands(commandValue);
 
-  const parseResult = parseCommandDetails(command);
-  if (!parseResult || parseResult.hasError) {
+  if (commandSegments.length === 0) {
     return false;
   }
 
-  const normalize = (cmd: string): string => cmd.trim().replace(/\s+/g, ' ');
-  const commandsToValidate = parseResult.details
-    .map((detail) => normalize(detail.text))
-    .filter(Boolean);
+  return commandSegments.every((commandSegment) => {
+    // 1. Check new prefix-based allowlist
+    const isPrefixAllowed = allowedPatterns.some((pattern) =>
+      matchesWithWordBoundary(commandSegment, pattern),
+    );
+    if (isPrefixAllowed) {
+      return true;
+    }
 
-  if (commandsToValidate.length === 0) {
-    return false;
-  }
+    // 2. Check legacy ShellTool(...) patterns
+    // We construct a temporary invocation for this segment
+    const segmentInvocation = {
+      ...invocation,
+      params: { ...invocation.params, command: commandSegment },
+    };
 
-  return commandsToValidate.every((commandSegment) =>
-    doesToolInvocationMatch(
+    // We check against the first shell tool name as representative
+    return doesToolInvocationMatch(
       SHELL_TOOL_NAMES[0],
-      { params: { command: commandSegment } } as AnyToolInvocation,
+      segmentInvocation,
       allowedPatterns,
-    ),
-  );
+    );
+  });
+}
+
+/**
+ * Checks if a command starts with a prefix followed by a word boundary.
+ * Word boundary is defined as whitespace or end of string.
+ *
+ * @param command The full command string
+ * @param prefix The prefix to check against
+ * @returns true if command starts with prefix followed by boundary
+ */
+export function matchesWithWordBoundary(
+  command: string,
+  prefix: string,
+): boolean {
+  const normalizedCommand = command.trim().replace(/\s+/g, ' ');
+  const normalizedPrefix = prefix.trim().replace(/\s+/g, ' ');
+
+  if (!normalizedCommand.startsWith(normalizedPrefix)) {
+    return false;
+  }
+
+  // If lengths match, it's an exact match; the word boundary is the end of the string
+  if (normalizedCommand.length === normalizedPrefix.length) {
+    return true;
+  }
+
+  // Check if the character after the prefix is a space
+  return normalizedCommand[normalizedPrefix.length] === ' ';
+}
+
+/**
+ * Generates all space-separated prefixes for a command.
+ * Normalizes whitespace by collapsing multiple spaces to single space.
+ *
+ * @param command The command string
+ * @returns Array of prefixes, starting from the first word
+ * @example "npm run build" -> ["npm", "npm run", "npm run build"]
+ */
+export function getCommandPrefixes(command: string): string[] {
+  const parts = command
+    .trim()
+    .split(/\s+/g)
+    .filter((part) => part.length > 0);
+  if (parts.length === 0) {
+    return [];
+  }
+
+  // there must be at least one part, so we use it to preseed current and prefixes
+  let current = parts.shift()!;
+  const prefixes: string[] = [current];
+
+  for (const part of parts) {
+    current = `${current} ${part}`;
+    prefixes.push(current);
+  }
+
+  return prefixes;
 }

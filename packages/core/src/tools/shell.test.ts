@@ -92,6 +92,7 @@ describe('ShellTool', () => {
       getGeminiClient: vi.fn(),
       getEnableInteractiveShell: vi.fn().mockReturnValue(false),
       isInteractive: vi.fn().mockReturnValue(true),
+      getPreseededShellCommands: vi.fn().mockReturnValue([]),
     } as unknown as Config;
 
     shellTool = new ShellTool(mockConfig);

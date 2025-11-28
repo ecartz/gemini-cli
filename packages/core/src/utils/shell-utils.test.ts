@@ -613,6 +613,82 @@ describe('isShellInvocationAllowlisted', () => {
       ]),
     ).toBe(true);
   });
+
+  describe('prefix-based matching with word boundaries', () => {
+    it('should allow command when exact prefix matches', () => {
+      const invocation = createInvocation('npm test');
+      expect(isShellInvocationAllowlisted(invocation, ['npm test'])).toBe(true);
+    });
+
+    it('should allow command when prefix matches with additional arguments', () => {
+      const invocation = createInvocation('npm test --coverage');
+      expect(isShellInvocationAllowlisted(invocation, ['npm test'])).toBe(true);
+    });
+
+    it('should NOT allow command when prefix is followed by non-space character', () => {
+      const invocation = createInvocation('npm tester');
+      expect(isShellInvocationAllowlisted(invocation, ['npm test'])).toBe(
+        false,
+      );
+    });
+
+    it('should allow command when root command prefix matches', () => {
+      const invocation = createInvocation('npm install');
+      expect(isShellInvocationAllowlisted(invocation, ['npm'])).toBe(true);
+    });
+
+    it('should NOT allow command when prefix is longer than command', () => {
+      const invocation = createInvocation('npm');
+      expect(isShellInvocationAllowlisted(invocation, ['npm test'])).toBe(
+        false,
+      );
+    });
+
+    it('should allow multi-level prefix matching', () => {
+      const invocation = createInvocation('npm run build --production');
+      expect(isShellInvocationAllowlisted(invocation, ['npm run'])).toBe(true);
+      expect(isShellInvocationAllowlisted(invocation, ['npm run build'])).toBe(
+        true,
+      );
+    });
+
+    it('should NOT allow when word boundary is violated', () => {
+      const invocation = createInvocation('npm run package-deploy');
+      expect(
+        isShellInvocationAllowlisted(invocation, ['npm run package']),
+      ).toBe(false);
+    });
+
+    it('should work with chained commands using prefix matching', () => {
+      const invocation = createInvocation('npm test && npm run build');
+      expect(
+        isShellInvocationAllowlisted(invocation, ['npm test', 'npm run']),
+      ).toBe(true);
+    });
+
+    it('should fail if any chained command does not match a prefix', () => {
+      const invocation = createInvocation('npm test && npm install');
+      expect(isShellInvocationAllowlisted(invocation, ['npm test'])).toBe(
+        false,
+      );
+    });
+
+    it('should support both legacy and prefix-based patterns together', () => {
+      const invocation = createInvocation('git status && npm test');
+      // git status matches legacy pattern, npm test matches prefix pattern
+      expect(
+        isShellInvocationAllowlisted(invocation, [
+          'run_shell_command(git)',
+          'npm test',
+        ]),
+      ).toBe(true);
+    });
+
+    it('should normalize whitespace when matching prefixes', () => {
+      const invocation = createInvocation('npm   test');
+      expect(isShellInvocationAllowlisted(invocation, ['npm test'])).toBe(true);
+    });
+  });
 });
 
 describe('escapeShellArg', () => {
