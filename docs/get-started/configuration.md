@@ -392,6 +392,13 @@ their corresponding top-level category object in your `settings.json` file.
   - **Description:** Show color in shell output.
   - **Default:** `false`
 
+- **`tools.shell.preseededShellCommands`** (array):
+  - **Description:** A list of shell commands that are pre-approved and do not
+    require confirmation. This is useful for bundling specific allowed commands
+    with the CLI.
+  - **Default:** `[]`
+  - **Requires restart:** Yes
+
 - **`tools.autoAccept`** (boolean):
   - **Description:** Automatically accept and execute tool calls that are
     considered safe (e.g., read-only operations).
