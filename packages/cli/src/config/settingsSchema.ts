@@ -911,6 +911,19 @@ const SETTINGS_SCHEMA = {
             description: 'Show color in shell output.',
             showInDialog: true,
           },
+          preseededShellCommands: {
+            type: 'array',
+            label: 'Preseeded Shell Commands',
+            category: 'Tools',
+            requiresRestart: true,
+            default: [] as string[],
+            description: oneLine`
+              A list of shell commands that are pre-approved and do not require confirmation.
+              This is useful for bundling specific allowed commands with the CLI.
+            `,
+            showInDialog: false,
+            items: { type: 'string' },
+          },
         },
       },
       autoAccept: {

@@ -306,6 +306,7 @@ export interface ConfigParameters {
     [K in HookEventName]?: HookDefinition[];
   };
   previewFeatures?: boolean;
+  preseededShellCommands?: string[];
 }
 
 export class Config {
@@ -419,6 +420,7 @@ export class Config {
     | undefined;
   private experiments: Experiments | undefined;
   private experimentsPromise: Promise<void> | undefined;
+  private readonly preseededShellCommands: string[];
 
   private previewModelFallbackMode = false;
   private previewModelBypassMode = false;
@@ -561,6 +563,7 @@ export class Config {
     this.disableYoloMode = params.disableYoloMode ?? false;
     this.hooks = params.hooks;
     this.experiments = params.experiments;
+    this.preseededShellCommands = params.preseededShellCommands ?? [];
 
     if (params.contextFileName) {
       setGeminiMdFilename(params.contextFileName);
@@ -1094,6 +1097,10 @@ export class Config {
 
   getDeleteSession(): string | undefined {
     return this.deleteSession;
+  }
+
+  getPreseededShellCommands(): string[] {
+    return this.preseededShellCommands;
   }
 
   getExtensionManagement(): boolean {
