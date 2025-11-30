@@ -54,6 +54,31 @@ function createWasmPlugins() {
   return [wasmBinaryPlugin, wasmLoader({ mode: 'embedded' })];
 }
 
+// Plugin to force bundling of userland punycode instead of Node.js built-in
+const punycodePlugin = {
+  name: 'punycode-redirect',
+  setup(build) {
+    // Intercept punycode imports and redirect to the userland package
+    build.onResolve({ filter: /^punycode$/ }, (args) => {
+      // Resolve the userland punycode package from the importing file's directory
+      const resolveDir = args.resolveDir || __dirname;
+      try {
+        // Resolve package.json to get the installed package (not built-in)
+        const punycodePackagePath = require.resolve('punycode/package.json', {
+          paths: [resolveDir, __dirname],
+        });
+        const punycodeDir = path.dirname(punycodePackagePath);
+        const punycodePath = path.join(punycodeDir, 'punycode.js');
+        return { path: punycodePath, external: false };
+      } catch (e) {
+        // If resolution fails, warn and fall back to default behavior
+        console.warn('Failed to resolve userland punycode package:', e.message);
+        return null;
+      }
+    });
+  },
+};
+
 const external = [
   '@lydell/node-pty',
   'node-pty',
@@ -83,7 +108,7 @@ const cliConfig = {
   define: {
     'process.env.CLI_VERSION': JSON.stringify(pkg.version),
   },
-  plugins: createWasmPlugins(),
+  plugins: [...createWasmPlugins(), punycodePlugin],
   alias: {
     'is-in-ci': path.resolve(__dirname, 'packages/cli/src/patches/is-in-ci.ts'),
   },
